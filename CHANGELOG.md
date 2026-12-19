@@ -7,6 +7,60 @@ The recommended convars are `my_sync_*` (and `disable_fog`). Older
 
 ---
 
+## [1.3.0] - 2026-12-20
+
+**Advanced Dynamic Weather Engine.** Fully backwards compatible with 1.2.2: every export, command, event,
+`my_sync_*` convar, `weather_*` alias and the ACE `nevera.weather` still exist and return the same values.
+
+### Added
+
+- **Snow engine** (`my_sync_snow`, default on): snow strength 0..1 from the real snow amount (or a per-code fallback),
+  snow stays on the ground for a while after snowfall, tracks follow the ground, storm snow becomes `BLIZZARD` with strong wind or low visibility.
+- **Rain engine** (`my_sync_rain`, default on): explicit rain level from the real rain amount, dry weather never gets rain,
+  thunder only for thunderstorm codes, optional visibility fog (`VisibilityFog`).
+- **Snow Engine v2** (experimental, **off by default**, `my_sync_snowv2` / `Config.SnowEngineV2`): density, fall speed,
+  wind slant, brightness and visibility of falling snow. Everything is put back when snow ends or the resource stops.
+- **Optional Open-Meteo snow depth** (**off by default**, `my_sync_openmeteo`): snow depth and soil temperature for the place
+  OpenWeatherMap resolved. Off means no call at all; on failure the estimate takes over; unknown is never shown as 0 cm.
+- **Interior handling**: outdoor snow stays visible through windows of MLO/IPL interiors, shells and `Config.InteriorZones` stay dry.
+- **18 new read-only server exports**: `getWeatherSnapshot`, `getRealWeather`, `getWeatherState`, `getSnowIntensity`, `getSnowDepth`,
+  `getSnowCoverage`, `isSnowing`, `hasSnowOnGround`, `getRainIntensity`, `getWindSpeed`, `getWindDirection`, `getWindGust`,
+  `getVisibility`, `getGroundTemperature`, `isFreezing`, `getIceRisk`, `getWeatherSource`, `isWeatherDataStale`.
+  New client export `getInteriorState`.
+- **New admin commands**: `/weathersnapshot`, `/weatherdebug`, `/snowtest`, `/raintest`, `/windtest`; developer labs `/weatherlab`
+  (`my_sync_lab`) and `/snowfx` (`my_sync_snowfx`), both off by default; player command `/weatherclient`.
+- **Optional detailed HUD** (`my_sync_huddetails`): visibility, snow strength, snow depth, stale-data warning; unknown values show as `?`.
+- **Complete localisation: English, Croatian, German, French, Spanish** in one file, `shared/locales.lua`, used by client and server:
+  the HUD, weather names, forced weather names, compass points, every admin reply, `/weatherclient` and the chat prefix.
+  `tools/check_locales.lua` checks that all languages have the same keys and placeholders.
+- Convars and options documented in README, `config.lua` and `server.cfg.example`.
+- Automated tests in `tests/` (plain Lua, `lua tests/run_all.lua`): unit tests, compatibility with the 1.2.2 baseline, API key
+  safety, package checks, a three-day simulated soak run and an end-to-end fuzz of the real client. Development only.
+
+### Changed
+
+- **Default medium snow look is now `XMAS`** (`Config.SnowPresetMedium`). The game's `SNOW` weather type blooms the ground almost
+  white. Set `Config.SnowPresetMedium = "SNOW"` to get it back; `/setweather SNOW` always forces the real `SNOW` type.
+- Public default language is `en`. `my_sync_locale` / `Config.Locale` now accept `en`, `hr`, `de`, `fr`, `es`; before, every value
+  except `hr` became `en`. Existing `en` and `hr` setups show the same texts as before.
+- The language tables moved out of `realtime_client.lua` and `realtime_server.lua` into `shared/locales.lua`.
+
+### Fixed
+
+- A faulty weather answer with a negative wind speed or gust no longer reaches the HUD, the exports or the clients (it counts as
+  missing); a wind direction outside 0-359 is wrapped. Real values are never clamped.
+
+### Known limits
+
+No flake-size control exists in the game; the `SNOW` type blooms the ground; Snow Engine v2 and some wording in de/fr/es are not
+fully confirmed over long sessions. See *Known limits* in the README.
+
+## [1.2.2]
+
+### Added
+
+- Client export `PauseSync(ms)`: stops applying clock and weather for up to 5000 ms, then resumes and re-applies the current state. `PauseSync(0)` resumes immediately. No new loop.
+
 ## [1.2.0]
 
 ### Fixed
@@ -28,8 +82,6 @@ The recommended convars are `my_sync_*` (and `disable_fog`). Older
 
 - **NUI panel**: the on-screen panel is now HTML, so accented letters
   (č, š, ž, ä, é, ñ...) display correctly. Same position and look as before.
-- **0.00 ms in resmon, also while the panel is visible** (was ~0.03 ms): Lua no longer
-  draws the panel every frame — it sends the text once and the NUI page draws it.
 - **Languages**: `my_sync_locale` (`en` default, `hr` included) for the panel, condition
   names, wind compass and admin chat messages. Adding a language = copy one block.
 - **No rain indoors**: rain and thunder (and their sound) are suppressed inside MLO / IPL
@@ -53,9 +105,6 @@ set my_sync_interior "true"
 ```
 
 No other changes to `server.cfg` are required.
-
-`server.cfg` is read only when the whole server starts: after editing it, restart the server
-(or run the `set` line in the server console, then `ensure Nevera-realtime-weather`).
 
 ---
 
