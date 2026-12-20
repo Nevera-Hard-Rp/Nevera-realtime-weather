@@ -64,7 +64,7 @@ server. If it's 21:37 there, it's 21:37 in game — for every player.
 - **18 new read-only server exports** (and one client export) for farming, survival, vehicle and shop scripts
 - **Five languages in one file** — English, Croatian, German, French, Spanish
 - **Detailed HUD (optional)** — visibility, snow strength and depth, stale-data warning
-- **Automated tests** — `lua tests/run_all.lua` (development only)
+- **Automated tests** — kept in the private development project, not in this public repository
 
 ---
 
@@ -303,14 +303,9 @@ an unknown value means `en`.
 What stays English on purpose: the server console log lines, the F8 output of the `/weatherlab` and `/snowfx`
 developer labs, and the words an admin types (`thunder`, `fog`, `off`, `blizzard`, the weather type names).
 
-To add your own language, open `shared/locales.lua`, copy the whole `en = { ... }` block, rename it (for example `it`),
-translate only the **right-hand side**, add the code to `NeveraLocale.languages` and run the checker:
-
-```
-lua tools/check_locales.lua
-```
-
-It reports missing or extra keys and any `%s` / `%d` / `%.1f` placeholder that differs from English.
+To add your own language, open `shared/locales.lua` in the downloaded resource, copy the whole `en = { ... }` block, rename it (for example `it`),
+translate only the **right-hand side**, and add the code to `NeveraLocale.languages`.
+The download includes `tools/check_locales.lua`, which reports missing or extra keys and any `%s` / `%d` / `%.1f` placeholder that differs from English.
 Keep the placeholders in the same order. The `cond.*` keys are OpenWeatherMap values: translate the text, not the key.
 
 The panel is rendered with NUI, so accented letters display correctly. To move or
@@ -354,12 +349,12 @@ Intensities are 0..1 on a tunable role-play scale, **not physics**.
 |---|---|
 | `getWeatherSnapshot()` | full read-only copy of the cache: windGust, visibility, feelsLike, pressure, lat, lon, description, revision, ageSec, stale |
 | `getRealWeather()` | real table: mapped type, id, temp, wind, gust, visibility, rain/snow mm, fetchedAt |
-| `getWeatherState()` | `{ real, effective = {weatherType, forced, snowing, snowIntensity, snowOnGround, rainMm, rainIntensity}, stale, ageSec }` |
+| `getWeatherState()` | `{ real, effective = {weatherType, forced, snowing, snowIntensity, snowOnGround, rainMm, rainIntensity}, stale, ageSec }`. `effective.weatherType` is what players see (snow preset, `/snowtest`, override). |
 | `getSnowIntensity()` | effective strength of falling snow 0..1; `nil` when the snow engine is off |
 | `getSnowDepth()` | cm from the Open-Meteo provider while fresh; `nil` = unknown (never a made-up 0) |
 | `getSnowCoverage()` | `ground(boolean), source` (`provider` / `estimate` / `override` / `legacy`) |
 | `isSnowing()`, `hasSnowOnGround()` | effective booleans |
-| `getRainIntensity()` | effective rain 0..1 (same override amounts as `getFarmWeather`) |
+| `getRainIntensity()` | effective rain 0..1. Override amounts match `getFarmWeather`. Otherwise the rain model is used, including the per-code fallback when the API sends a rain id and no millimetre amount. |
 | `getWindSpeed()`, `getWindDirection()`, `getWindGust()` | real m/s, degrees FROM, gust or `nil` |
 | `getVisibility()` | real API visibility in metres (not the in-game distance) or `nil` |
 | `getGroundTemperature()` | Open-Meteo soil temperature in C while fresh, else `nil` |
@@ -412,8 +407,7 @@ These have no convar; edit `config.lua` and restart the resource. All values are
 ## ♻️ Upgrading from 1.2.2
 
 Every export, command, event, `my_sync_*` convar, legacy `weather_*` alias and the ACE `nevera.weather` of 1.2.2 still exist and return the same values;
-the real clock is still independent of any override. An automated test runs the original 1.2.2 server next to this one on identical data
-(`lua tests/test_p15_compat.lua`, repository only).
+the real clock is still independent of any override. Compatibility with 1.2.2 was checked in the private development project.
 
 **Steps**
 
@@ -452,9 +446,9 @@ Honest list of what the game engine does not allow and what has not been fully c
 - **Two weather scripts fight.** Run only one weather script on the server.
 - **Free OpenWeatherMap tier** may rate limit (status `429`); the resource keeps the last good data and tries again.
 
-## 🧪 Tests (development only)
+## 🧪 Tests
 
-You do not need this to run the resource. With a plain Lua 5.4 interpreter, `lua tests/run_all.lua` runs about 1,000 automated checks (compatibility with 1.2.2, API key safety, five languages, snow and rain engines, a three-day simulated soak run). The `tests/` folder is only in the GitHub repository, not in the download (the download keeps `tools/check_locales.lua` for translators). See `docs/development/TESTING.md` in the repository.
+You do not need tests to run the resource. Automated tests stay in the private development project. They are not in this public repository and not in the download. The download keeps `tools/check_locales.lua` for translators.
 
 ---
 

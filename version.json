@@ -1,0 +1,6 @@
+{
+  "version": "1.3.0",
+  "date": "2026-12-20",
+  "changelog": "https://github.com/Nevera-Hard-Rp/Nevera-realtime-weather/blob/main/CHANGELOG.md",
+  "notes": "Advanced Dynamic Weather Engine: snow and rain engines, optional Snow Engine v2 and Open-Meteo snow depth, 18 read-only exports, five languages. Fully backwards compatible."
+}

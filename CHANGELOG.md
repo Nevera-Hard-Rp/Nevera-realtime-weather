@@ -35,8 +35,7 @@ The recommended convars are `my_sync_*` (and `disable_fog`). Older
   the HUD, weather names, forced weather names, compass points, every admin reply, `/weatherclient` and the chat prefix.
   `tools/check_locales.lua` checks that all languages have the same keys and placeholders.
 - Convars and options documented in README, `config.lua` and `server.cfg.example`.
-- Automated tests in `tests/` (plain Lua, `lua tests/run_all.lua`): unit tests, compatibility with the 1.2.2 baseline, API key
-  safety, package checks, a three-day simulated soak run and an end-to-end fuzz of the real client. Development only.
+- Automated tests were added in the private development project. They are not part of this public repository.
 
 ### Changed
 
@@ -50,6 +49,14 @@ The recommended convars are `my_sync_*` (and `disable_fog`). Older
 
 - A faulty weather answer with a negative wind speed or gust no longer reaches the HUD, the exports or the clients (it counts as
   missing); a wind direction outside 0-359 is wrapped. Real values are never clamped.
+- `getWeatherState().effective.weatherType` now follows the snow preset players actually see (`XMAS` for medium snow), not only the
+  1.2.2 OpenWeatherMap id map.
+- `getRainIntensity()` follows the rain model when OpenWeatherMap sends a rain code and no millimetre amount, so it is not 0 while it is raining.
+- `/snowtest 0` stops falling snow; ground snow still follows the linger / provider rules. The snow-test expiry watcher now refreshes every client without waiting for the next HTTP fetch.
+- A missing OpenWeatherMap `dt` is filled with the fetch time so the server and every client accept the same snapshot.
+- Invalid forecast fields (text, empty tables, infinities, NaN) no longer throw.
+- The client ignores or sanitises hostile snapshots (non-finite clock values, non-numeric temperature or wind, incomplete interior
+  zones, unknown forced weather types) instead of throwing.
 
 ### Known limits
 
