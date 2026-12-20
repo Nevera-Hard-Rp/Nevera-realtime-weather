@@ -19,7 +19,8 @@ The recommended convars are `my_sync_*` (and `disable_fog`). Older
 - **Rain engine** (`my_sync_rain`, default on): explicit rain level from the real rain amount, dry weather never gets rain,
   thunder only for thunderstorm codes, optional visibility fog (`VisibilityFog`).
 - **Snow Engine v2** (experimental, **off by default**, `my_sync_snowv2` / `Config.SnowEngineV2`): density, fall speed,
-  wind slant, brightness and visibility of falling snow. Everything is put back when snow ends or the resource stops.
+  wind slant, brightness and visibility of falling snow. When snow ends or the resource stops it writes configured restore values
+  back (assumed vanilla numbers, not read from the game); exact restoration of the original look is not guaranteed.
 - **Optional Open-Meteo snow depth** (**off by default**, `my_sync_openmeteo`): snow depth and soil temperature for the place
   OpenWeatherMap resolved. Off means no call at all; on failure the estimate takes over; unknown is never shown as 0 cm.
 - **Interior handling**: outdoor snow stays visible through windows of MLO/IPL interiors, shells and `Config.InteriorZones` stay dry.
@@ -52,8 +53,9 @@ The recommended convars are `my_sync_*` (and `disable_fog`). Older
 
 ### Known limits
 
-No flake-size control exists in the game; the `SNOW` type blooms the ground; Snow Engine v2 and some wording in de/fr/es are not
-fully confirmed over long sessions. See *Known limits* in the README.
+No flake-size control exists in the game; the `SNOW` type blooms the ground; snow depth and ice risk are modelled or estimated, not
+measured; Snow Engine v2 (performance, exact restoration of graphics values) and some wording in de/fr/es are not confirmed over
+long sessions. See *Known limits* in the README.
 
 ## [1.2.2]
 
