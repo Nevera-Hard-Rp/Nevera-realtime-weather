@@ -7,7 +7,7 @@
 </div>
 
 <p align="center">
-  <a href="https://github.com/Nevera-Hard-Rp/Nevera-realtime-weather" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/badge/version-1.3.0-blue.svg" alt="Version"></a>
+  <a href="https://github.com/Nevera-Hard-Rp/Nevera-realtime-weather" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/badge/version-1.3.1-blue.svg" alt="Version"></a>
   <a href="LICENSE" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License"></a>
   <a href="https://fivem.net" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/badge/FiveM-standalone-orange.svg" alt="FiveM"></a>
   <a href="https://github.com/Nevera-Hard-Rp/Nevera-realtime-weather" target="_blank" rel="noopener noreferrer"><img src="https://img.shields.io/badge/dependencies-none-brightgreen.svg" alt="Dependencies"></a>
@@ -64,7 +64,7 @@ server. If it's 21:37 there, it's 21:37 in game — for every player.
 - **18 new read-only server exports** (and one client export) for farming, survival, vehicle and shop scripts
 - **Five languages in one file** — English, Croatian, German, French, Spanish
 - **Detailed HUD (optional)** — visibility, snow strength and depth, stale-data warning
-- **Automated tests** — kept in the private development project, not in this public repository
+- **Automated tests** — kept in the private development project, not in the public repository
 
 ---
 
@@ -448,7 +448,7 @@ Honest list of what the game engine does not allow and what has not been fully c
 
 ## 🧪 Tests
 
-You do not need tests to run the resource. Automated tests stay in the private development project. They are not in this public repository and not in the download. The download keeps `tools/check_locales.lua` for translators.
+You do not need tests to run the resource. Automated tests stay in the private development project. They are not in the public repository and not in the download. The download keeps `tools/check_locales.lua` for translators.
 
 ---
 
