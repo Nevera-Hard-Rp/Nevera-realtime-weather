@@ -30,8 +30,7 @@ server. If it's 21:37 there, it's 21:37 in game — for every player.
 - **Zero player intervention** — players cannot change anything
 - **Admin control when you need it** — one command for events, then it returns
   to reality on its own
-- **Lightweight** — one API call per server, no per-player polling, no render
-  loop while the panel is hidden
+- **Light on the API** — one API call per server and interval, no per-player polling
 
 ---
 
@@ -69,6 +68,21 @@ server. If it's 21:37 there, it's 21:37 in game — for every player.
 
 ---
 
+## 🔬 Real data and game simulation
+
+The resource joins two different things. Keep them apart when you read its numbers:
+
+| Kind | What | Notes |
+|---|---|---|
+| **Weather data from a provider** | temperature, wind speed, direction and gust, visibility, condition code, rain and snow amount in mm/h, time zone | OpenWeatherMap's answer for your city. Itself a forecast/analysis product, not a reading from a station in your street. |
+| **Modelled data** | snow depth and soil temperature (optional Open-Meteo), 12 h farm outlook | Model output, not a measurement. Unknown stays unknown (`nil`, `?`), never 0. |
+| **Estimates by this resource** | how long snow stays on the ground without a provider, `getIceRisk()`, rain and snow intensity 0..1 | Simple role-play rules with tunable numbers in `config.lua`. They are **not physics** and promise no real-world accuracy. |
+| **Visual simulation in GTA V** | weather type, rain level, thunder, snow look, flake density, fall speed, wind slant, brightness | The game offers a short list of weather types and a few particle settings. The resource picks the closest look; it cannot reproduce real snow or rain exactly (no flake size, fixed sunrise/sunset, the `SNOW` type blooms the ground). |
+
+Exports that return provider or modelled data say so in their description; exports that return intensities return the tuned 0..1 scale.
+
+---
+
 ## 🖼️ Preview
 
 **On-screen panel** — time, conditions, temperature and wind direction
@@ -87,7 +101,7 @@ server. If it's 21:37 there, it's 21:37 in game — for every player.
 
 ![Data Sync](https://i.imgur.com/8S7uUxb.png)
 
-**Resource monitor**
+**Resource monitor** (measured on 1.2.2)
 
 ![Resmon](https://i.imgur.com/B9qORXN.png)
 
@@ -169,7 +183,20 @@ ensure Nevera-realtime-weather
 | `my_sync_tzoffset` | *(auto)* | Manual UTC offset **in seconds**. Only set this if the automatic value is wrong. |
 | `disable_fog` | `true` | Replaces fog with overcast. Useful where fog is rare. |
 | `my_sync_debug` | `false` | Prints the full API response to console. |
+| `my_sync_lab` | `false` | Developer only: enables the `/weatherlab` native test lab (admin ACE `nevera.weather`). Leave it off in production. |
 | `my_sync_snowfx` | `false` | Developer only: enables the experimental `/snowfx` particle lab (admin ACE `nevera.weather`). Leave it off in production; the game gives no flake-size control, so the lab is not part of the normal snow look. |
+
+**Other convars**
+
+| Convar | Default | Description |
+|---|---|---|
+| `nevera-realtime-weather_versioncheck` | `1` | `0` turns the one-time GitHub version check off (see *Version check*). The name follows the resource folder name, lower case. |
+
+**Legacy aliases (1.2.2, still read, compatibility only):** `weather_api_key` (= `my_sync_key`), `weather_city` (= `my_sync_city`),
+`weather_debug` (= `my_sync_debug`), `weather_disable_fog` (= `disable_fog`) and `weather_update_interval` (milliseconds, = `my_sync_interval` in minutes).
+The new `my_sync_*` name always wins. Use the new names in new setups.
+
+Convars that cannot be set in `config.lua`: `my_sync_key`, `my_sync_openmeteo_key`, `my_sync_lab`, `my_sync_snowfx`. Everything is documented in `server.cfg.example`.
 
 ### config.lua and priority
 
@@ -293,18 +320,19 @@ restyle it, edit `#hud` in `html/index.html`.
 
 ## 🔌 Exports
 
-**Server:**
+All exports of 1.2.2 are unchanged and return the same values. Server exports are called from server scripts, client exports from client scripts.
+
+### Server exports (since 1.2.x, unchanged)
 
 ```lua
 exports['Nevera-realtime-weather']:getWeatherCache()     -- full cached table
 exports['Nevera-realtime-weather']:isOverrideActive()    -- boolean
-exports['Nevera-realtime-weather']:forceUpdate()         -- trigger a fetch now
+exports['Nevera-realtime-weather']:forceUpdate()         -- trigger a fetch now (60 s cooldown)
 exports['Nevera-realtime-weather']:getLastUpdate()       -- unix timestamp
 exports['Nevera-realtime-weather']:getTzOffset()         -- city UTC offset in seconds (DST included), nil before first fetch
 exports['Nevera-realtime-weather']:getLocalTime()        -- city local time as os.date("*t") table, nil before first fetch
 exports['Nevera-realtime-weather']:getFarmWeather()      -- flat table for farming scripts (respects admin override)
 exports['Nevera-realtime-weather']:getFarmForecast()     -- 12h outlook: minTemp, maxTemp, maxPop, rainMm, frostRisk, stormRisk, heatRisk
-exports['Nevera-realtime-weather']:getWeatherSnapshot()  -- full read-only copy: windGust, visibility, feelsLike, pressure, lat, lon, description (nil = not provided), revision, ageSec, stale
 ```
 
 Example — opening hours in the city's real local time:
@@ -316,12 +344,38 @@ if t and t.hour >= 8 and t.hour < 20 then
 end
 ```
 
-**Client:**
+### Server exports added in 1.3.0 (read-only)
+
+All of them return copies and never change the weather. `real` = what the API says; `effective` = what players see (admin override and `/snowtest` applied).
+`nil` = unknown, `0`/`false` are real values. Wind direction is where the wind blows **from** (OpenWeatherMap convention).
+Intensities are 0..1 on a tunable role-play scale, **not physics**.
+
+| Export | Returns |
+|---|---|
+| `getWeatherSnapshot()` | full read-only copy of the cache: windGust, visibility, feelsLike, pressure, lat, lon, description, revision, ageSec, stale |
+| `getRealWeather()` | real table: mapped type, id, temp, wind, gust, visibility, rain/snow mm, fetchedAt |
+| `getWeatherState()` | `{ real, effective = {weatherType, forced, snowing, snowIntensity, snowOnGround, rainMm, rainIntensity}, stale, ageSec }` |
+| `getSnowIntensity()` | effective strength of falling snow 0..1; `nil` when the snow engine is off |
+| `getSnowDepth()` | cm from the Open-Meteo provider while fresh; `nil` = unknown (never a made-up 0) |
+| `getSnowCoverage()` | `ground(boolean), source` (`provider` / `estimate` / `override` / `legacy`) |
+| `isSnowing()`, `hasSnowOnGround()` | effective booleans |
+| `getRainIntensity()` | effective rain 0..1 (same override amounts as `getFarmWeather`) |
+| `getWindSpeed()`, `getWindDirection()`, `getWindGust()` | real m/s, degrees FROM, gust or `nil` |
+| `getVisibility()` | real API visibility in metres (not the in-game distance) or `nil` |
+| `getGroundTemperature()` | Open-Meteo soil temperature in C while fresh, else `nil` |
+| `isFreezing()` | real air temperature <= 0 C |
+| `getIceRisk()` | ESTIMATE: `high` / `medium` / `low` / `none` from temperature, rain and humidity |
+| `getWeatherSource()` | `{ weather, ground, override, snowTest }` |
+| `isWeatherDataStale()` | last good fetch older than two intervals |
+
+You can print every one of them with `/weatherdebug` (admin).
+
+### Client exports
 
 ```lua
-exports['Nevera-realtime-weather']:isInsideHouse()       -- true inside any detected interior
-exports['Nevera-realtime-weather']:getInteriorState()    -- { inside, blocked, house, interior, shell, zone } which detector fired (1.3.0)
-exports['Nevera-realtime-weather']:PauseSync(ms)         -- stop applying clock and weather for up to 5000 ms, then resume; PauseSync(0) resumes at once
+exports['Nevera-realtime-weather']:isInsideHouse()       -- true inside any detected interior (since 1.2.x)
+exports['Nevera-realtime-weather']:PauseSync(ms)         -- stop applying clock and weather for up to 5000 ms, then resume; PauseSync(0) resumes at once (since 1.2.2)
+exports['Nevera-realtime-weather']:getInteriorState()    -- { inside, blocked, house, interior, shell, zone }: which detector fired (new in 1.3.0)
 ```
 
 ### Events
@@ -355,25 +409,46 @@ These have no convar; edit `config.lua` and restart the resource. All values are
 | `InteriorSnowView` | `true` | See the table above. |
 | `SnowEngineV2`, `SnowV2` | `false`, table | Snow Engine v2 and all its numbers (levels, fall speed, wind slant, brightness, visibility, smoothing, restore values). Comments in `config.lua` explain each one. |
 
-## ♻️ Compatibility with 1.2.2
+## ♻️ Upgrading from 1.2.2
 
-Updating from 1.2.2 needs no change in your setup. Every export, command, event, `my_sync_*` convar, legacy `weather_*` alias
-and the ACE `nevera.weather` still exist and return the same values; the real clock is still independent of any override.
-Set `my_sync_snow "false"` and `my_sync_rain "false"` to get exactly the 1.2.2 weather behaviour. The only visible default
-differences are the **language** of the public example (`en`) and the medium snow look (`XMAS`, see *Snow look*).
-Your own `config.lua` keeps your values; new options only matter if you add them. A compatibility test runs the original
-1.2.2 server next to this one on identical data (`lua tests/test_p15_compat.lua`, development only).
+Every export, command, event, `my_sync_*` convar, legacy `weather_*` alias and the ACE `nevera.weather` of 1.2.2 still exist and return the same values;
+the real clock is still independent of any override. An automated test runs the original 1.2.2 server next to this one on identical data
+(`lua tests/test_p15_compat.lua`, repository only).
+
+**Steps**
+
+1. **Back up** your current `Nevera-realtime-weather` folder (at least `config.lua`) and note your `server.cfg` lines.
+2. **Stop** the resource (`stop Nevera-realtime-weather`) or do this while the server is down.
+3. **Replace the whole folder** with the 1.3.0 files. Do not mix old and new files: 1.3.0 adds the `client/` and `shared/` folders and `fxmanifest.lua` lists them.
+4. **Copy your values into the new `config.lua`** (city, country, interval, locale, ...). Use the new file as the base because it has the new options. Never put your API key in it.
+5. **Keep your `server.cfg` lines.** All 1.2.2 convars work unchanged. The key must stay a `set` line, above `ensure`. New convars are optional (see `server.cfg.example`).
+6. `refresh`, then `ensure Nevera-realtime-weather`. The console must show the usual `[nevera-weather] <city>: ...` line.
+7. Check in game: `/weatherstatus`, then `/weatherdebug` (admin) to see what the new exports return.
+
+**What behaves differently by default**
+
+| Area | 1.2.2 | 1.3.0 | Keep the old behaviour |
+|---|---|---|---|
+| Snow | type straight from the OpenWeatherMap code | snow engine: strength from the real snow amount, snow stays on the ground, tracks follow the ground | `my_sync_snow "false"` |
+| Rain | wet weather handed to the game | explicit rain level, dry weather stays dry, thunder only for thunderstorm codes | `my_sync_rain "false"` |
+| Medium snow look | `SNOW` | `XMAS` (the `SNOW` type blooms the ground almost white) | `Config.SnowPresetMedium = "SNOW"` |
+| Language | `en` / `hr` only (anything else became `en`) | `en`, `hr`, `de`, `fr`, `es` | your `my_sync_locale` still wins |
+| Faulty API wind | passed on as it was | a negative speed or gust counts as missing | none needed |
+
+Everything else new is **off** until you enable it: Snow Engine v2, Open-Meteo, detailed panel, visibility fog, developer labs.
+
+**Rollback:** stop the resource, put the backed-up 1.2.2 folder back, start it. Nothing is written to disk by the resource, so there is nothing to clean up.
 
 ## ⚠️ Known limits
 
 Honest list of what the game engine does not allow and what has not been fully confirmed in game:
 
-- **No flake-size control.** GTA V offers weather types and a few particle settings only. Snow Engine v2 changes density, fall speed, slant, brightness and visibility, not the flake size. Those settings are shared with the rain, so they are restored (assumed vanilla values, not read from the game) when snow ends.
+- **No flake-size control.** GTA V offers weather types and a few particle settings only. Snow Engine v2 changes density, fall speed, slant, brightness and visibility, not the flake size. Those settings are shared with the rain. When snow ends the engine writes back configured restore values (`SnowV2.Restore`, assumed vanilla numbers that were **not read from the game**), so the look afterwards may differ slightly from the game's own defaults, and other scripts that change the same settings may conflict.
 - **Ground whiteness comes from the weather type.** The `SNOW` type blooms the ground almost white; `XMAS` (the default) and `BLIZZARD` look different. The resource calls no exposure or bloom native.
 - **Sunrise and sunset are fixed in game** (about 06:00 and 20:00 all year). The clock is exact; the light is not.
 - **Snow depth is modelled data** from Open-Meteo when you enable it (non-commercial free tier), not a measurement. Without it the ground snow is a time-based estimate.
 - **Wind direction** follows the OpenWeatherMap bearing; the +180 degree conversion is the 1.2.2 behaviour and has not been confirmed or refuted in game (`/windtest` helps you check it on your server).
-- **Not fully confirmed in game:** Snow Engine v2 performance over many hours (measured 0.04 to 0.06 ms while active), several players at once, the rain look at every level (the scale is a tuned estimate), third-party MLO interiors (use `Config.InteriorZones` if one is not detected), and the French, German and Spanish wording by native speakers.
+- **Not fully confirmed in game:** Snow Engine v2 performance and behaviour over long sessions (only briefly measured), whether the restore values return exactly the original look, several players at once, the rain look at every level (the scale is a tuned estimate), third-party MLO interiors (use `Config.InteriorZones` if one is not detected), and the French, German and Spanish wording by native speakers.
 - **Two weather scripts fight.** Run only one weather script on the server.
 - **Free OpenWeatherMap tier** may rate limit (status `429`); the resource keeps the last good data and tries again.
 
@@ -385,14 +460,14 @@ You do not need this to run the resource. With a plain Lua 5.4 interpreter, `lua
 
 ## 📊 Performance
 
-| State | Cost |
-|---|---|
-| Panel hidden | **0.00 ms** |
-| Panel visible | ~0.03 ms |
-| Snow Engine v2 off (default) | no extra work |
-| Snow Engine v2 on, snowing | about 0.04 to 0.06 ms measured in game; the script part is about 0.001 ms per frame |
+No performance figure is promised for 1.3.0. What is known:
 
-Set `my_sync_display "0"` if you prefer no panel at all.
+- **Network:** one API call per interval, whatever the player count (see below). Players never cause API calls.
+- **1.2.2 panel (resmon picture above):** about 0.00 ms with the panel hidden and about 0.03 ms visible. That was measured on 1.2.2 only.
+- **1.3.0:** the snow and rain engines and the interior checks add work on the client that depends on your server, your interiors and your other scripts.
+  Snow Engine v2 is off by default; when you enable it, it was only measured briefly in game and not over long sessions. Please check with `resmon` on **your** server
+  before you rely on it, and leave it off if you are unsure.
+- `my_sync_display "0"` hides the panel completely.
 
 One API call per interval regardless of player count: about 4,300/month at the
 default 10 minutes, or about 8,600/month with the 12h outlook enabled
@@ -443,6 +518,12 @@ Set `my_sync_debug "true"` to print the full API response in console.
 
 ---
 
+## 🙏 Data attribution
+
+Weather data: [OpenWeatherMap](https://openweathermap.org). If you enable the optional snow provider, snow depth data is from [Open-Meteo.com](https://open-meteo.com) (CC BY 4.0, non-commercial free tier).
+
+---
+
 ## 🤝 Credits
 
 - **Created by:** Nevera
@@ -470,32 +551,3 @@ MIT — see <a href="LICENSE" target="_blank" rel="noopener noreferrer">LICENSE<
 ---
 
 *Made in Split, Croatia.*
-
-## Data attribution
-
-Weather data: [OpenWeatherMap](https://openweathermap.org). If you enable the optional snow provider, snow depth data is from [Open-Meteo.com](https://open-meteo.com) (CC BY 4.0, non-commercial free tier).
-
-## 🔌 Read-only exports added in 1.3.0 (server side)
-
-`real` = what the API says; `effective` = what players see (admin override and `/snowtest` applied). `nil` = unknown, `0`/`false` are real values.
-Wind direction is where the wind blows **from** (OpenWeatherMap convention). Intensities are 0..1 on a tunable role-play scale, not physics.
-
-| Export | Returns |
-|---|---|
-| `getWeatherSnapshot()` | full read-only copy of the cache: windGust, visibility, feelsLike, pressure, lat, lon, description, revision, ageSec, stale |
-| `getRealWeather()` | real table: mapped type, id, temp, wind, gust, visibility, rain/snow mm, fetchedAt |
-| `getWeatherState()` | `{ real, effective = {weatherType, forced, snowing, snowIntensity, snowOnGround, rainMm, rainIntensity}, stale, ageSec }` |
-| `getSnowIntensity()` | effective strength of falling snow 0..1; `nil` when the snow engine is off |
-| `getSnowDepth()` | cm from the Open-Meteo provider while fresh; `nil` = unknown (never a made-up 0) |
-| `getSnowCoverage()` | `ground(boolean), source` (`provider` / `estimate` / `override` / `legacy`) |
-| `isSnowing()`, `hasSnowOnGround()` | effective booleans |
-| `getRainIntensity()` | effective rain 0..1 (same override amounts as `getFarmWeather`) |
-| `getWindSpeed()`, `getWindDirection()`, `getWindGust()` | real m/s, degrees FROM, gust or `nil` |
-| `getVisibility()` | real API visibility in metres (not the in-game distance) or `nil` |
-| `getGroundTemperature()` | Open-Meteo soil temperature in C while fresh, else `nil` |
-| `isFreezing()` | real air temperature <= 0 C |
-| `getIceRisk()` | ESTIMATE: `high` / `medium` / `low` / `none` from temperature, rain and humidity |
-| `getWeatherSource()` | `{ weather, ground, override, snowTest }` |
-| `isWeatherDataStale()` | last good fetch older than two intervals |
-
-All of them are read-only: they return copies and never change the weather. Existing exports (`getWeatherCache`, `isOverrideActive`, `forceUpdate`, `getLastUpdate`, `getFarmWeather`, `getFarmForecast`, `getTzOffset`, `getLocalTime`; client `isInsideHouse`, `PauseSync`) are unchanged and return the same values as in 1.2.2 (checked by an automated test). The client export `getInteriorState()` was added in 1.3.0.
